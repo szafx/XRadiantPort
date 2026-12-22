@@ -12,6 +12,9 @@
 | `XRPort.{h,m}` | 接线：喂回包、jsBridge 就绪后 2 秒跑 AntOrchard.js、每 30 分钟复查 |
 | `XRConfigPanel.{h,m}` | 设置页「XRadiant 云端脚本（芭芭农场）」 |
 | `XRModules.h` / `XRScripts.h` / `XRActionDefaults.h` | 自动生成的嵌入字节码与 action 默认值 |
+| `XRCloudClient.{h,m}` | XR 云端协议客户端（X-Wing 握手、签名请求、双层解密、token refresh、脚本批量下载缓存） |
+| `XRCloudCrypto.{h,c}` + `crypto/` | 自带密码学（ML-KEM-768 / X25519 / SHA-256 / SHA3 / AES-256-GCM / XChaCha20-Poly1305） |
+| `XRCloudBootstrap.h` | 内置初始 token/refreshToken（自动轮换并持久化） |
 | `tools/gen_xr_blobs.py` | 生成上面三个头文件的脚本 |
 | `../tests/qjs_host/win_host.c` | Windows（MinGW gcc）测试宿主 |
 
