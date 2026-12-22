@@ -6,12 +6,15 @@
 #import "XRConfigPanel.h"
 #import "XRJSEngine.h"
 #import "XRPort.h"
+#import "XRCloudClient.h"
 
 @implementation XRConfigPanel {
     UIScrollView *_scroll;
     UIStackView *_stack;
     UILabel *_lastRunLabel;
     UITextView *_logView;
+    UIButton *_syncButton;
+    UILabel *_cloudLabel;
 }
 
 - (void)viewDidLoad {
@@ -108,6 +111,60 @@
                                                 detail:@"先种 30 档的到 12 级 30% 时自动换种成 20 档"
                                               actionId:50019];
     [_stack addArrangedSubview:[self makeCardWithRows:@[fertilizeRow, yebRow, goldenRow, exchangeRow, teamRow, autoSeedRow]]];
+
+    /* -------- section 3: 云端在线更新 -------- */
+    UILabel *cloudHeader = [[UILabel alloc] init];
+    cloudHeader.text = @"云端脚本在线更新（XRadiant 服务器）";
+    cloudHeader.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    cloudHeader.textColor = UIColor.secondaryLabelColor;
+    cloudHeader.numberOfLines = 0;
+    [_stack addArrangedSubview:cloudHeader];
+
+    _syncButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_syncButton setTitle:@"从云端更新脚本" forState:UIControlStateNormal];
+    _syncButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    _syncButton.backgroundColor = [UIColor colorWithRed:0.07 green:0.31 blue:0.18 alpha:1.0];
+    [_syncButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _syncButton.layer.cornerRadius = 8;
+    _syncButton.contentEdgeInsets = UIEdgeInsetsMake(6, 14, 6, 14);
+    [_syncButton addTarget:self action:@selector(syncFromCloud) forControlEvents:UIControlEventTouchUpInside];
+    [_syncButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIView *syncRow = [self makeRowWithTitle:@"更新云端脚本"
+                                      detail:@"通过 XR 云端协议（X-Wing 握手）拉取最新脚本并解密缓存；之后运行自动用新版本"
+                                     control:_syncButton];
+    [_stack addArrangedSubview:[self makeCardWithRows:@[syncRow]]];
+
+    _cloudLabel = [[UILabel alloc] init];
+    _cloudLabel.font = [UIFont systemFontOfSize:13];
+    _cloudLabel.textColor = UIColor.secondaryLabelColor;
+    _cloudLabel.numberOfLines = 0;
+    UIStackView *cloudCard = [[UIStackView alloc] initWithArrangedSubviews:@[_cloudLabel]];
+    cloudCard.axis = UILayoutConstraintAxisVertical;
+    cloudCard.layoutMargins = UIEdgeInsetsMake(12, 16, 12, 16);
+    cloudCard.layoutMarginsRelativeArrangement = YES;
+    cloudCard.backgroundColor = UIColor.systemBackgroundColor;
+    cloudCard.layer.cornerRadius = 16;
+    [_stack addArrangedSubview:cloudCard];
+}
+
+- (void)syncFromCloud {
+    _syncButton.enabled = NO;
+    [_syncButton setTitle:@"更新中…" forState:UIControlStateNormal];
+    _cloudLabel.text = @"正在连接 XRadiant 云端并拉取脚本…";
+    __weak typeof(self) weakSelf = self;
+    [[XRCloudClient sharedClient] syncScriptsWithCompletion:^(BOOL ok, NSString * _Nullable msg) {
+        XRConfigPanel *ss = weakSelf;
+        if (!ss) return;
+        ss->_syncButton.enabled = YES;
+        [ss->_syncButton setTitle:@"从云端更新脚本" forState:UIControlStateNormal];
+        ss->_cloudLabel.text = [NSString stringWithFormat:@"%@（%@）", msg ?: @"", ok ? @"成功" : @"未全部成功"];
+    }];
+}
+
+- (NSString *)cloudStatusText {
+    XRCloudClient *c = [XRCloudClient sharedClient];
+    NSString *sync = [c lastSyncSummary];
+    return [NSString stringWithFormat:@"%@；%@", [c credentialStatusText], sync.length ? sync : @"尚未从云端更新（当前使用内置脚本）"];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -118,6 +175,7 @@
 - (void)refreshStatus {
     NSString *sum = XRPortLastRunSummary();
     _lastRunLabel.text = sum.length ? sum : @"尚未运行过";
+    if (_cloudLabel) _cloudLabel.text = [self cloudStatusText];
 }
 
 /* ---------- builders ---------- */

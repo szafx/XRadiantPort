@@ -12,6 +12,7 @@
 #import "XRModules.h"
 #import "XRScripts.h"
 #import "XRActionDefaults.h"
+#import "XRCloudClient.h"
 #import "AntForestManager.h"
 
 #import <CommonCrypto/CommonDigest.h>
@@ -484,6 +485,27 @@ static char *xrhost_auth_code(void *ud, const char *appId) {
     return ops;
 }
 
+/* Build the 4 module blobs, preferring the cloud-downloaded bytecode when present. */
+- (int)buildModuleBlobs:(XRModuleBlob *)mods keep:(NSMutableArray<NSData *> *)keep {
+    static const char *names[4] = { "GameTask.js", "AlipayThirdJumpTask.js", "AssistTask.js", "UnsupportedRpcTask.js" };
+    static const unsigned char *embs[4] = { kXRModule_GameTask, kXRModule_AlipayThirdJumpTask, kXRModule_AssistTask, kXRModule_UnsupportedRpcTask };
+    static const unsigned int lens[4] = { kXRModule_GameTask_LEN, kXRModule_AlipayThirdJumpTask_LEN, kXRModule_AssistTask_LEN, kXRModule_UnsupportedRpcTask_LEN };
+    for (int i = 0; i < 4; i++) {
+        NSString *nm = [NSString stringWithUTF8String:names[i]];
+        NSData *local = [[XRCloudClient sharedClient] localScriptNamed:nm];
+        mods[i].name = names[i];
+        if (local.length) {
+            [keep addObject:local];
+            mods[i].data = local.bytes;
+            mods[i].len = (unsigned int)local.length;
+        } else {
+            mods[i].data = embs[i];
+            mods[i].len = lens[i];
+        }
+    }
+    return 4;
+}
+
 - (void)runBytecode:(NSData *)bytecode
            fileName:(NSString *)fileName
         displayName:(nullable NSString *)displayName
@@ -509,16 +531,13 @@ static char *xrhost_auth_code(void *ud, const char *appId) {
             ops.isUserLarge = 0;
             ops.hostVersionName = verC ? verC : "";
 
-            XRModuleBlob mods[4] = {
-                { "GameTask.js", kXRModule_GameTask, kXRModule_GameTask_LEN },
-                { "AlipayThirdJumpTask.js", kXRModule_AlipayThirdJumpTask, kXRModule_AlipayThirdJumpTask_LEN },
-                { "AssistTask.js", kXRModule_AssistTask, kXRModule_AssistTask_LEN },
-                { "UnsupportedRpcTask.js", kXRModule_UnsupportedRpcTask, kXRModule_UnsupportedRpcTask_LEN },
-            };
+            NSMutableArray<NSData *> *keep = [NSMutableArray array];
+            XRModuleBlob mods[4];
+            int nmods = [self buildModuleBlobs:mods keep:keep];
 
             char *err = xr_qjs_run((const unsigned char *)bc.bytes, (unsigned int)bc.length,
                                    dn.UTF8String, tg.UTF8String, executeIntervalMs,
-                                   &ops, mods, 4);
+                                   &ops, mods, nmods);
             NSString *errStr = nil;
             if (err) {
                 errStr = [NSString stringWithUTF8String:err] ?: @"unknown error";
@@ -534,7 +553,8 @@ static char *xrhost_auth_code(void *ud, const char *appId) {
 }
 
 - (void)runAntOrchardWithCompletion:(nullable XRJSEngineCompletion)completion {
-    NSData *bc = [NSData dataWithBytes:kXRScript_AntOrchard length:kXRScript_AntOrchard_LEN];
+    NSData *bc = [[XRCloudClient sharedClient] localScriptNamed:@"AntOrchard.js"];
+    if (!bc.length) bc = [NSData dataWithBytes:kXRScript_AntOrchard length:kXRScript_AntOrchard_LEN];
     [self runBytecode:bc
              fileName:@"AntOrchard.js"
           displayName:@"芭芭农场"
@@ -565,14 +585,11 @@ executeIntervalMs:(int)executeIntervalMs
             ops.isUserLarge = 0;
             ops.hostVersionName = verC ? verC : "";
 
-            XRModuleBlob mods[4] = {
-                { "GameTask.js", kXRModule_GameTask, kXRModule_GameTask_LEN },
-                { "AlipayThirdJumpTask.js", kXRModule_AlipayThirdJumpTask, kXRModule_AlipayThirdJumpTask_LEN },
-                { "AssistTask.js", kXRModule_AssistTask, kXRModule_AssistTask_LEN },
-                { "UnsupportedRpcTask.js", kXRModule_UnsupportedRpcTask, kXRModule_UnsupportedRpcTask_LEN },
-            };
+            NSMutableArray<NSData *> *keep = [NSMutableArray array];
+            XRModuleBlob mods[4];
+            int nmods = [self buildModuleBlobs:mods keep:keep];
             char *err = xr_qjs_run_source(src.UTF8String, dn.UTF8String, tg.UTF8String,
-                                          executeIntervalMs, &ops, mods, 4);
+                                          executeIntervalMs, &ops, mods, nmods);
             NSString *errStr = nil;
             if (err) {
                 errStr = [NSString stringWithUTF8String:err] ?: @"unknown error";
