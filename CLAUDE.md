@@ -3,7 +3,7 @@
 - **目标**：在 AntForestTrollFools（H5 rpc 桥）基础上，给 iOS 支付宝加上 XRadiant 云端 JS 脚本（QuickJS 字节码）运行时。
 - **上游**：fork of walt-chenp/AntForestTrollFools（MIT）。本仓库 main = 上游 v3.3.2 + `xradiant/` 模块。
 - **数据源/协议**：脚本来自 XRadiant 4.0.0 云端（协议还原见 `研发/加密与逆向/XRadiant脚本库_4.0.0/README.md`）；本仓库不连服务器，脚本内嵌/由调用方喂入。
-- **交付物**：GitHub Release `v0.3.0`（https://github.com/szafx/XRadiantPort/releases）里两个 dylib（iOS15+/iOS14，arm64+arm64e）。
+- **交付物**：GitHub Release `v0.3.1`（https://github.com/szafx/XRadiantPort/releases）里两个 dylib（iOS15+/iOS14，arm64+arm64e）。
 - **构建管线**：push main → GitHub Actions `.github/workflows/build.yml`（runner **macos-15-intel**；macos-14 已退役、macos-13 已退役、macos-15 是 arm64）→ `make all` → artifact `XRadiantPort-dylib` + Release 手动上传。
 - **架构（v0.2.0 完整运行时）**：
   - `xradiant/XRQjsHost.{h,c}` —— 纯 C 的 XRadiant JS 运行时宿主（与 Windows 测试宿主共用）。完整 API 面：requestString 家族（strict/lenient 语义）、TaskRecord（持久化）、Extensions、Statistics、RuntimeInfo、TeamOperationCache、BaseHook/baseHook（Action 配置）、Http、HttpSettings、Mtop（__requestStructured）、BaseTaskRpcCall、SystemTimer（到点任务落 kv）、DateUtil、UrlUtils、RandomUtil、Base64、md5Encode、uuid、sleep、getServerTime、Log、NotificationUtil 等；内置 JS 模块加载器（`JS_SetModuleLoaderFunc`，动态 import）+ 官方 safeImport/safeRun 与 Mtop 两个 JS prelude。
@@ -12,6 +12,7 @@
   - `xradiant/XRPort.{h,m}` —— jsBridge 就绪后 2 秒跑 AntOrchard.js（芭芭农场），之后 dispatch timer 每 30 分钟复查；总开关 `xr.enableCloudScripts`（默认开）；`XRPortRunNow()` / `XRPortLastRunSummary()` / `XRPortLastRunLogTail()` 暴露给设置页。
   - `xradiant/XRConfigPanel.{h,m}` —— 设置面板新入口「XRadiant 云端脚本（芭芭农场）」（PortEntry.m 的 AntForestSettingsPanel 末尾）：云端脚本总开关 / 立即运行 / 上次运行状态 / 施肥次数(50002) / 余额宝种树(50004) / 金豆夺宝(50013) / 肥料兑换金豆(50014) / 合种组队(50017) / 自动换种(50019)。用户改值存 NSUserDefaults `xr.actionOverrides`。
   - `xradiant/XRCloudClient.{h,m}` + `XRCloudCrypto.{h,c}` + `xradiant/crypto/` —— **云端协议客户端**（v0.3.0）：`/app/user/check` → X-Wing（ML-KEM-768+X25519）握手 → HKDF 三把钥匙（sign/enc/script v3）→ `/app/session/keyExchange`；v2 签名 POST（`XRADIANT-REQUEST-V2`，X-Session-Id/X-Timestamp/X-Nonce/X-Body-SHA256/X-Sig）；AES-256-GCM 信封 + XChaCha20-Poly1305 脚本包双层解密；`GET /app/task/list` 列 44 个脚本 → 批量 `/app/v2/task/script/payload` 下载到 `<Documents>/xradiant-scripts/*.qbc` + `_manifest.json`（含 revision，跳过未变的）；`/app/user/refresh` 轮换 token 并写 NSUserDefaults（xr.cloud.token / refreshToken）。内置初始凭据在 `XRCloudBootstrap.h`（账号 erinhall00@goxok.com / userId 11860 / deviceId xr20261222dev01），默认服务器 **https://xrnt.080866.xyz/prod-api**（token 是在这台登的）。运行时（XRJSEngine）优先用云端下载版本，没下载才回退内嵌快照。
+  - `xradiant/XRCloudLogin.{h,m}` + `XRCloudCapAssets.h` —— **登录兜底**（v0.3.1）：隐藏 WKWebView 跑官方 Cap 验证码 widget（cap.min.js 内嵌 base64；无 DecompressionStream 的旧 iOS 用 pako data-URL）→ capToken → `POST /app/user/loginNew`（内置账号 + RSA 密码密文 `XR_CLOUD_BOOT_PASSWORD_ENC`，**实测 loginNew 不要邮箱验证码**）→ 新 token/refreshToken 落盘。refreshToken 失效时自动触发（sync 握手失败会先 relogin 再重试）；设置页也有「重新登录（cap 验证）」按钮。
   - `xradiant/crypto/` —— 密码学实现：PQClean ML-KEM-768（clean）+ fips202（含 compat.h）、curve25519-donna（X25519），自写 SHA-256/HMAC/HKDF、AES-256-GCM、XChaCha20-Poly1305、randombytes。全部与参考向量对拍过（含真服务器 payload 端到端回放）。
   - `tests/qjs_host/win_host.c` —— Windows 测试宿主（MinGW gcc + third_party/quickjs 编 quickjs.o 后链接 XRQjsHost.c，喂真 AntOrchard.js.qbc + mock rpc）；`tests/check_xr_runtime.sh` 结构性检查（已挂进 `make test`）。
 - **坑**：
@@ -32,6 +33,8 @@
   - [x] 2026-12-22 v0.2.0 完整云端脚本运行时：XRQjsHost 全 API + 模块加载器 + AntOrchard.js 内嵌 + 设置页 XRConfigPanel + 定时触发；CI 编译通过；Windows 测试宿主验证模块加载 + AntOrchard 全流程（orchardIndex → 协议段 → 施肥等 rpc）
   - [ ] 真机验证 v0.2.0（等用户）：进森林首页看 NSLog `[XRPort] AntOrchard`；设置 →「XRadiant 云端脚本」看 上次运行
   - [x] 2026-12-22 v0.3.0 云端协议客户端进 dylib：X-Wing 握手 / 签名 / 双层解密 / refresh token / 44 脚本批量下载到本地缓存；设置页「从云端更新脚本」；CI 编译通过 + Release
+  - [x] 2026-12-22 v0.3.1 云端登录兜底（cap via WKWebView → loginNew）CI 通过 + Release
+  - [ ] 真机验证 v0.3.1：设置页「重新登录（cap 验证）」是否成功（隐藏 WebView 跑 cap widget；iOS<16.4 靠 pako 兜底）
   - [ ] 真机验证 v0.3.0：设置 →「XRadiant 云端脚本」→「从云端更新脚本」看是否成功（Console 过滤 `[XRCloud]`）
   - [ ] 其余 43 个脚本未内嵌（可在云端更新后下载；运行时目前只用 AntOrchard + 4 模块）
   - [ ] 补齐 BaseTaskRpcCall 13 方法 / Debug.getAuthCode / CryptoUtil / HttpSettings
@@ -49,3 +52,10 @@
 ", ["XRADIANT-RESPONSE-V2", sessionId, 请求nonce, responseNonce, str(responseTimestamp), path, bodyHash])`；脚本包 AAD：`"XRADIANT-SCRIPT-AAD-V1" + 0x00 + u16be-len 字段(schemaVersion/sessionId/hostId/taskId/taskRevision/bytecodeFormatId)`。
 - ciphertext 字段 = 密文 ‖ 16 字节 tag（PyNaCl/cryptography 的合体格式）——我们 C 里要自己拆最后 16 字节。
 - 本地缓存目录：`<Documents>/xradiant-scripts/<name>.qbc` + `_manifest.json`（revision/size/time）。XRJSEngine 的 `buildModuleBlobs:` 与 `runAntOrchardWithCompletion:` 都优先读它。
+
+
+### v0.3.1 登录链细节（2026-12-22）
+- **cap 验证**是 cap.js 开源 PoW：`POST /cap/challenge` → `{challenge:{c,s,d}, token, expires, instrumentation}`；80 个挑战 salt=`g(token+k, s)`（FNV-1a→xorshift32 生成 hex），target=`g(token+k+"d", d)`，找 nonce 使 `sha256(salt+dec(nonce))` 前 `4*len(target)` bit 匹配 target。**但 redeem 还要 `instr`（instrumentation 反自动化校验）**——纯算力解会被 403 missing_instrumentation_response，所以必须跑浏览器 widget（WKWebView）。
+- `loginNew` body：`{username: 邮箱, password: RSA(PKCS1) 密码密文(固定常量，内嵌), capToken, clientType:"android", deviceId}` → `{userId, token, refreshToken}`；**不需要 emailCode**。
+- loginNew 会顶掉旧 token（旧 token 立刻 401）→ 重新登录后必须用新对。
+- `XRCloudBootstrap.h` 里 token/refresh 是最新 loginNew 拿的对；密码密文是 Xr123456 的 PKCS1 密文。

@@ -143,3 +143,12 @@ bootstrap 里注入 `safeImport / safeRun`（`new Function("p","return import(p)
 - `xradiant/XRCloudBootstrap.h`：内置 2026-12-22 的 token/refreshToken（账号 erinhall00@goxok.com）；`XRCloudClient` 自动 refresh 并持久化。
 - `XRJSEngine` 优先用云端下载的 AntOrchard/4 模块；`XRConfigPanel` 新增「从云端更新脚本」按钮 + 状态行。
 - 验证：C 端对**真服务器最新 AntOrchard.js payload** 回放两层解密（48878B，sha256 与 Python 一致）；CI 通过；Release v0.3.0 已发。**未真机验证**。
+
+
+## 十、2026-12-22 v0.3.1：云端重新登录兜底（cap 验证码 via 隐藏 WKWebView）
+
+- `XRCloudLogin.{h,m}`：隐藏 WKWebView + 内嵌 cap.min.js（`XRCloudCapAssets.h`，pako 2.1.0 data-URL 兜底旧 iOS 无 DecompressionStream）→ 官方 Cap widget 解验证码拿 capToken → `loginNew`（username + 内置 RSA 密码密文 + capToken + clientType/deviceId，**无 emailCode**）→ 新 token/refreshToken 写 NSUserDefaults。
+- `XRCloudClient`：`reloginWithCompletion:`；`syncScriptsSync` 在 ensureSession 失败时自动 relogin 一次后重试。
+- 设置页加「重新登录（cap 验证）」按钮。
+- 实测：无头浏览器同款流程通过（含删掉 DecompressionStream 走 pako 也过）；loginNew 200；旧 token 随即 401。
+- 产物：Release v0.3.1（dylib 在 dist/ 与 Release）。**未真机验证**。
