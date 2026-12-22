@@ -1,10 +1,19 @@
 SDK := $(shell xcrun --sdk iphoneos --show-sdk-path)
 CLANG := $(shell xcrun --sdk iphoneos --find clang)
 LIPO := $(shell xcrun --sdk iphoneos --find lipo)
-VERSION := v3.3.2
-TARGET := build/AntForestPort-$(VERSION).dylib
-IOS14_TARGET := build/AntForestPort-$(VERSION)-iOS14.dylib
-SOURCES := PortEntry.m antforest/AntForestManager.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m
+AR := ar
+VERSION := v0.1.0
+TARGET := build/XRadiantPort-$(VERSION).dylib
+IOS14_TARGET := build/XRadiantPort-$(VERSION)-iOS14.dylib
+SOURCES := PortEntry.m antforest/AntForestManager.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m \
+	xradiant/XRPort.m xradiant/XRJSEngine.m xradiant/XRH5Bridge.m
+QJS_DIR := third_party/quickjs
+QJS_SOURCES := $(QJS_DIR)/quickjs.c $(QJS_DIR)/libregexp.c $(QJS_DIR)/libunicode.c $(QJS_DIR)/cutils.c $(QJS_DIR)/libbf.c
+INC := -Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool -Ixradiant -I$(QJS_DIR)
+QJS_DEFS := -D_GNU_SOURCE -DCONFIG_BIGNUM -DCONFIG_VERSION='"2024-02-14"' -O2 -w
+FRAMEWORKS := -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit
+
+QJS_ARCHES := arm64-ios15 arm64e-ios15 arm64-ios14 arm64e-ios14
 
 .PHONY: all clean test ios14
 
@@ -18,19 +27,39 @@ test:
 	sh tests/check_farm_task_paths.sh
 	sh tests/check_auto_revive_paths.sh
 
-$(TARGET): $(SOURCES)
-	@mkdir -p build
-	$(CLANG) -target arm64-apple-ios15.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) -Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit -o build/AntForestPort-arm64-ios15.dylib
-	$(CLANG) -target arm64e-apple-ios15.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) -Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit -o build/AntForestPort-arm64e-ios15.dylib
-	$(LIPO) -create build/AntForestPort-arm64-ios15.dylib build/AntForestPort-arm64e-ios15.dylib -output $@
-	rm -f build/AntForestPort-arm64-ios15.dylib build/AntForestPort-arm64e-ios15.dylib
+build/qjs-arm64-ios15.a: $(QJS_SOURCES)
+	@mkdir -p build/qjs-arm64-ios15
+	for f in $(QJS_SOURCES); do $(CLANG) -target arm64-apple-ios15.0 -isysroot $(SDK) $(QJS_DEFS) -c $$f -o build/qjs-arm64-ios15/$$(basename $$f .c).o || exit 1; done
+	$(AR) rcs $@ build/qjs-arm64-ios15/*.o
 
-$(IOS14_TARGET): $(SOURCES)
+build/qjs-arm64e-ios15.a: $(QJS_SOURCES)
+	@mkdir -p build/qjs-arm64e-ios15
+	for f in $(QJS_SOURCES); do $(CLANG) -target arm64e-apple-ios15.0 -isysroot $(SDK) $(QJS_DEFS) -c $$f -o build/qjs-arm64e-ios15/$$(basename $$f .c).o || exit 1; done
+	$(AR) rcs $@ build/qjs-arm64e-ios15/*.o
+
+build/qjs-arm64-ios14.a: $(QJS_SOURCES)
+	@mkdir -p build/qjs-arm64-ios14
+	for f in $(QJS_SOURCES); do $(CLANG) -target arm64-apple-ios14.0 -isysroot $(SDK) $(QJS_DEFS) -c $$f -o build/qjs-arm64-ios14/$$(basename $$f .c).o || exit 1; done
+	$(AR) rcs $@ build/qjs-arm64-ios14/*.o
+
+build/qjs-arm64e-ios14.a: $(QJS_SOURCES)
+	@mkdir -p build/qjs-arm64e-ios14
+	for f in $(QJS_SOURCES); do $(CLANG) -target arm64e-apple-ios14.0 -isysroot $(SDK) $(QJS_DEFS) -c $$f -o build/qjs-arm64e-ios14/$$(basename $$f .c).o || exit 1; done
+	$(AR) rcs $@ build/qjs-arm64e-ios14/*.o
+
+$(TARGET): $(SOURCES) build/qjs-arm64-ios15.a build/qjs-arm64e-ios15.a
 	@mkdir -p build
-	$(CLANG) -target arm64-apple-ios14.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) -Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit -o build/AntForestPort-arm64-ios14.dylib
-	$(CLANG) -target arm64e-apple-ios14.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) -Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -framework WebKit -o build/AntForestPort-arm64e-ios14.dylib
-	$(LIPO) -create build/AntForestPort-arm64-ios14.dylib build/AntForestPort-arm64e-ios14.dylib -output $@
-	rm -f build/AntForestPort-arm64-ios14.dylib build/AntForestPort-arm64e-ios14.dylib
+	$(CLANG) -target arm64-apple-ios15.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) $(INC) $(FRAMEWORKS) build/qjs-arm64-ios15.a -o build/XRadiantPort-arm64-ios15.dylib
+	$(CLANG) -target arm64e-apple-ios15.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) $(INC) $(FRAMEWORKS) build/qjs-arm64e-ios15.a -o build/XRadiantPort-arm64e-ios15.dylib
+	$(LIPO) -create build/XRadiantPort-arm64-ios15.dylib build/XRadiantPort-arm64e-ios15.dylib -output $@
+	rm -f build/XRadiantPort-arm64-ios15.dylib build/XRadiantPort-arm64e-ios15.dylib
+
+$(IOS14_TARGET): $(SOURCES) build/qjs-arm64-ios14.a build/qjs-arm64e-ios14.a
+	@mkdir -p build
+	$(CLANG) -target arm64-apple-ios14.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) $(INC) $(FRAMEWORKS) build/qjs-arm64-ios14.a -o build/XRadiantPort-arm64-ios14.dylib
+	$(CLANG) -target arm64e-apple-ios14.0 -isysroot $(SDK) -fobjc-arc -dynamiclib $(SOURCES) $(INC) $(FRAMEWORKS) build/qjs-arm64e-ios14.a -o build/XRadiantPort-arm64e-ios14.dylib
+	$(LIPO) -create build/XRadiantPort-arm64-ios14.dylib build/XRadiantPort-arm64e-ios14.dylib -output $@
+	rm -f build/XRadiantPort-arm64-ios14.dylib build/XRadiantPort-arm64e-ios14.dylib
 
 clean:
 	rm -rf build

@@ -6,6 +6,7 @@
 
 #import "antforest/AntForestManager.h"
 #import "antforest/StepSimulator.h"
+#import "xradiant/XRPort.h"
 
 static void (*originalViewDidLoad)(id, SEL);
 static void (*originalViewDidAppear)(id, SEL, BOOL);
@@ -4289,6 +4290,7 @@ static id portDTRpcExecuteOp(id self, SEL _cmd, id op) {
 #endif
 
 static id portTransformResponseData(id self, SEL _cmd, id value) {
+    XRPortHandleResponse(value);
     id controller = forestControllerForBridge(self);
     AntForestManager *manager = [AntForestManager sharedInstance];
     NSURL *ctrlUrl = [controller respondsToSelector:@selector(url)] ? [controller url] : nil;
@@ -4669,6 +4671,7 @@ static void installHooks(void) {
         }
         if (!shouldInstall) return;
         initializeManager();
+        XRPortInstallIfNeeded();
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *notification) {
             shouldRevealLeafOnNextForestAppearance = YES;
             [[AFStepSimulator shared] installAvailableHooks];
