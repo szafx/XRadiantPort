@@ -28,6 +28,8 @@
 static NSString *const kTokenKey = @"xr.cloud.token";
 static NSString *const kRefreshKey = @"xr.cloud.refreshToken";
 static NSString *const kTokenAtKey = @"xr.cloud.tokenAt";
+static NSString *const kLastRefreshKey = @"xr.cloud.lastRefreshAt";
+static NSString *const kProactiveHoursKey = @"xr.cloud.proactiveHours";
 static NSString *const kBaseKey = @"xr.cloud.base";
 static NSString *const kLastSyncKey = @"xr.cloud.lastSync";
 
@@ -61,6 +63,7 @@ static void XRAppendU16Str(NSMutableData *md, id value) {
     NSData *_scriptKey;
     double _sessAbsMs;
     double _sessLastUseMs;
+    BOOL _proactiveInFlight;
 }
 
 + (instancetype)sharedClient {
@@ -97,7 +100,9 @@ static void XRAppendU16Str(NSMutableData *md, id value) {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if (token.length) [d setObject:token forKey:kTokenKey];
     if (refresh.length) [d setObject:refresh forKey:kRefreshKey];
-    [d setObject:@([[NSDate date] timeIntervalSince1970]) forKey:kTokenAtKey];
+    double now = [[NSDate date] timeIntervalSince1970];
+    [d setObject:@(now) forKey:kTokenAtKey];
+    [d setObject:@(now) forKey:kLastRefreshKey];
 }
 
 - (void)resetCredentials {
@@ -169,19 +174,50 @@ static void XRAppendU16Str(NSMutableData *md, id value) {
 /* ---------------- token refresh ---------------- */
 
 - (BOOL)refreshTokenNow:(NSString *_Nullable *_Nullable)errOut {
-    NSDictionary *body = @{ @"refreshToken": self.refreshToken, @"deviceId": @XR_CLOUD_BOOT_DEVICE_ID };
-    NSData *bd = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
-    NSDictionary *resp = [self httpJSON:@"POST" path:@"/app/user/refresh" body:bd token:nil status:NULL];
-    if ([resp[@"code"] integerValue] == 200 && [resp[@"data"] isKindOfClass:NSDictionary.class]) {
-        NSString *t = resp[@"data"][@"token"];
-        NSString *rt = resp[@"data"][@"refreshToken"];
-        if (t.length) {
-            [self saveToken:t refresh:rt];
-            return YES;
+    @synchronized (self) {
+        NSDictionary *body = @{ @"refreshToken": self.refreshToken, @"deviceId": @XR_CLOUD_BOOT_DEVICE_ID };
+        NSData *bd = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+        NSDictionary *resp = [self httpJSON:@"POST" path:@"/app/user/refresh" body:bd token:nil status:NULL];
+        if ([resp[@"code"] integerValue] == 200 && [resp[@"data"] isKindOfClass:NSDictionary.class]) {
+            NSString *t = resp[@"data"][@"token"];
+            NSString *rt = resp[@"data"][@"refreshToken"];
+            if (t.length) {
+                [self saveToken:t refresh:rt];
+                return YES;
+            }
         }
+        if (errOut) *errOut = [NSString stringWithFormat:@"刷新令牌失败: %@", resp[@"msg"] ?: @"未知错误"];
+        return NO;
     }
-    if (errOut) *errOut = [NSString stringWithFormat:@"刷新令牌失败: %@", resp[@"msg"] ?: @"未知错误"];
-    return NO;
+}
+
+- (void)proactiveRefreshIfDueWithCompletion:(nullable void (^)(BOOL refreshed, BOOL ok, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        double hours = 12.0;
+        id cfg = [d objectForKey:kProactiveHoursKey];
+        if ([cfg respondsToSelector:@selector(doubleValue)] && [cfg doubleValue] > 0.05) hours = [cfg doubleValue];
+        double now = [[NSDate date] timeIntervalSince1970];
+        double last = [d doubleForKey:kLastRefreshKey];
+        if (last > 0 && (now - last) < hours * 3600.0) {
+            if (completion) completion(NO, YES, nil);
+            return;
+        }
+        BOOL busy = NO;
+        @synchronized (self) {
+            busy = _proactiveInFlight;
+            if (!busy) _proactiveInFlight = YES;
+        }
+        if (busy) {
+            if (completion) completion(NO, YES, @"refresh in flight");
+            return;
+        }
+        NSString *err = nil;
+        BOOL ok = [self refreshTokenNow:&err];
+        @synchronized (self) { _proactiveInFlight = NO; }
+        NSLog(@"[XRCloud] proactive refresh %@ (%@)", ok ? @"ok" : @"failed", ok ? @"token 已轮换" : (err ?: @""));
+        if (completion) completion(YES, ok, ok ? @"refreshToken 已轮换" : (err ?: @"刷新失败"));
+    });
 }
 
 /* ---------------- full login (cap captcha via WKWebView) ---------------- */

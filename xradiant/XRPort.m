@@ -7,6 +7,7 @@
 #import "XRPort.h"
 #import "XRJSEngine.h"
 #import "XRH5Bridge.h"
+#import "XRCloudClient.h"
 #import "AntForestManager.h"
 #import <UIKit/UIKit.h>
 
@@ -68,6 +69,16 @@ void XRPortInstallIfNeeded(void) {
     if (gXRInstalled) return;
     gXRInstalled = YES;
     NSLog(@"[XRPort] installed (QuickJS bytecode runtime ready)");
+
+    /* Keep the cloud refreshToken chain alive: rotate proactively whenever the app becomes
+       active and the last rotation is older than xr.cloud.proactiveHours (default 12h). */
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                      object:nil
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(__unused NSNotification *note) {
+        [[XRCloudClient sharedClient] proactiveRefreshIfDueWithCompletion:nil];
+    }];
+    [[XRCloudClient sharedClient] proactiveRefreshIfDueWithCompletion:nil];
 }
 
 void XRPortHandleResponse(id value) {

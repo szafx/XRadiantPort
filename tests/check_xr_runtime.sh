@@ -35,6 +35,8 @@ grep -Fq "XRPortRunCloudFarmScriptIfNeeded" "$port"
 grep -Fq "XRPortRunNow" "$port"
 grep -Fq "施肥次数" "$panel"
 grep -Fq "syncFromCloud" "$panel"
+grep -Fq "reloginFromCloud" "$panel"
+grep -Fq "proactiveRefreshIfDueWithCompletion" "$port"
 
 echo "[5/5] cloud protocol client + crypto present..."
 cloud="$(dirname "$0")/../xradiant/XRCloudClient.m"
