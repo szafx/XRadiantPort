@@ -131,3 +131,15 @@ bootstrap 里注入 `safeImport / safeRun`（`new Function("p","return import(p)
 - **未做真机验证**（等用户）：进森林首页看 NSLog `[XRPort] AntOrchard …`；设置 →「XRadiant 云端脚本」看运行状态。
 
 **已知限制**：Debug.getAuthCode / CryptoUtil / BaseTaskRpcCall（除 getUniqueId）/ HttpSettings 为桩（无 Alipay 内部鉴权 / 无 XR 服务器登录）；只内嵌 AntOrchard.js。
+
+
+---
+
+## 九、2026-12-22 v0.3.0：云端协议客户端进 dylib（可在插件内更新脚本）
+
+**做了什么**：用户要求把「拉取云端最新脚本」的逻辑也搬进 dylib：
+- `xradiant/crypto/`：vendored PQClean ML-KEM-768 + fips202 + curve25519-donna；自写 SHA-256/HMAC/HKDF、AES-256-GCM、XChaCha20-Poly1305、randombytes（全部与参考向量对拍）。
+- `xradiant/XRCloudCrypto.c`（X-Wing 封装 + base64）、`xradiant/XRCloudClient.m`（check/keyExchange 握手、X-Sig 签名请求、双层解密、token refresh、44 脚本批量下载 + 本地缓存）。
+- `xradiant/XRCloudBootstrap.h`：内置 2026-12-22 的 token/refreshToken（账号 erinhall00@goxok.com）；`XRCloudClient` 自动 refresh 并持久化。
+- `XRJSEngine` 优先用云端下载的 AntOrchard/4 模块；`XRConfigPanel` 新增「从云端更新脚本」按钮 + 状态行。
+- 验证：C 端对**真服务器最新 AntOrchard.js payload** 回放两层解密（48878B，sha256 与 Python 一致）；CI 通过；Release v0.3.0 已发。**未真机验证**。
