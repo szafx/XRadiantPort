@@ -3,16 +3,31 @@
 - **目标**：在 AntForestTrollFools（H5 rpc 桥）基础上，给 iOS 支付宝加上 XRadiant 云端 JS 脚本（QuickJS 字节码）运行时。
 - **上游**：fork of walt-chenp/AntForestTrollFools（MIT）。本仓库 main = 上游 v3.3.2 + `xradiant/` 模块。
 - **数据源/协议**：脚本来自 XRadiant 4.0.0 云端（协议还原见 `研发/加密与逆向/XRadiant脚本库_4.0.0/README.md`）；本仓库不连服务器，脚本内嵌/由调用方喂入。
-- **交付物**：GitHub Release `v0.1.0`（https://github.com/szafx/XRadiantPort/releases）里两个 dylib（iOS15+/iOS14，arm64+arm64e）。
+- **交付物**：GitHub Release `v0.2.0`（https://github.com/szafx/XRadiantPort/releases）里两个 dylib（iOS15+/iOS14，arm64+arm64e）。
 - **构建管线**：push main → GitHub Actions `.github/workflows/build.yml`（runner **macos-15-intel**；macos-14 已退役、macos-13 已退役、macos-15 是 arm64）→ `make all` → artifact `XRadiantPort-dylib` + Release 手动上传。
+- **架构（v0.2.0 完整运行时）**：
+  - `xradiant/XRQjsHost.{h,c}` —— 纯 C 的 XRadiant JS 运行时宿主（与 Windows 测试宿主共用）。完整 API 面：requestString 家族（strict/lenient 语义）、TaskRecord（持久化）、Extensions、Statistics、RuntimeInfo、TeamOperationCache、BaseHook/baseHook（Action 配置）、Http、HttpSettings、Mtop（__requestStructured）、BaseTaskRpcCall、SystemTimer（到点任务落 kv）、DateUtil、UrlUtils、RandomUtil、Base64、md5Encode、uuid、sleep、getServerTime、Log、NotificationUtil 等；内置 JS 模块加载器（`JS_SetModuleLoaderFunc`，动态 import）+ 官方 safeImport/safeRun 与 Mtop 两个 JS prelude。
+  - `xradiant/XRJSEngine.{h,m}` —— ObjC 宿主回调：H5 rpc 桥（XRH5Bridge）、h5api.m.taobao.com mtop（upstream 同款 md5 签名 + `_m_h5_tk` cookie 重试）、NSURLSession 同步 HTTP、NSUserDefaults 存配置与 KV。API：`runAntOrchardWithCompletion:` 等；`actionValueForId:`/`setActionValue:forId:`；`cloudScriptsEnabled`/`setCloudScriptsEnabled:`。
+  - `xradiant/XRModules.h` / `XRScripts.h` / `XRActionDefaults.h` —— 内嵌字节码（4 个模块 GameTask/AlipayThirdJumpTask/AssistTask/UnsupportedRpcTask + AntOrchard.js.qbc）+ 4.0.0 action 默认值；由 `xradiant/tools/gen_xr_blobs.py` 生成（源：脚本库目录 + Temp/pw/userconfig.json）。
+  - `xradiant/XRPort.{h,m}` —— jsBridge 就绪后 2 秒跑 AntOrchard.js（芭芭农场），之后 dispatch timer 每 30 分钟复查；总开关 `xr.enableCloudScripts`（默认开）；`XRPortRunNow()` / `XRPortLastRunSummary()` / `XRPortLastRunLogTail()` 暴露给设置页。
+  - `xradiant/XRConfigPanel.{h,m}` —— 设置面板新入口「XRadiant 云端脚本（芭芭农场）」（PortEntry.m 的 AntForestSettingsPanel 末尾）：云端脚本总开关 / 立即运行 / 上次运行状态 / 施肥次数(50002) / 余额宝种树(50004) / 金豆夺宝(50013) / 肥料兑换金豆(50014) / 合种组队(50017) / 自动换种(50019)。用户改值存 NSUserDefaults `xr.actionOverrides`。
+  - `tests/qjs_host/win_host.c` —— Windows 测试宿主（MinGW gcc + third_party/quickjs 编 quickjs.o 后链接 XRQjsHost.c，喂真 AntOrchard.js.qbc + mock rpc）；`tests/check_xr_runtime.sh` 结构性检查（已挂进 `make test`）。
 - **坑**：
   - QuickJS 要 `-DCONFIG_BIGNUM -DCONFIG_VERSION='"2024-02-14"' -D_GNU_SOURCE`，源码来自作者 fork 498953584/quickjs（BC_VERSION 0x43）。
+  - 模块加载：`JS_SetModuleLoaderFunc(rt, NULL, loader, opq)`；loader 里 `JS_ReadObject(JS_READ_OBJ_BYTECODE|JS_READ_OBJ_REFERENCE)` → 断言 `JS_VALUE_GET_TAG==JS_TAG_MODULE(-3)` → 返回 `JS_VALUE_GET_PTR(v)`。不设 normalize 时默认归一化对不带点的名字原样保留。模块自己把导出挂 `globalThis["<name>.js"]`，safeImport 取它。
+  - requestString strict 语义：requestString/requestStringNew 要求响应 `success===true`（bool true 或字符串 "true"），否则返回 null；requestStringAll/AllNew/AllList 不做 success 过滤。字符串 data 包 `[{}]`（New 家族不包）；对象 data 走 JSON.stringify 不包。
+  - 整个运行时是同步阻塞的（sleep=usleep；rpc=信号量等 H5 回包），引擎跑在自己的串行队列；`JS_ExecutePendingJob` 循环泵干。无 host timer，`sleep` 直接阻塞即可（await 非 Promise 立即通过）。
   - XR 脚本 requestString 的 data 参数是**不带大括号的 JSON 片段**（如 `"cooperationId":"X"`），要包成 `[{...}]`；requestStringNew/AllNew 不包。
   - 响应经 PortEntry 的 `portTransformResponseData` 进入，我们在函数第一行喂 `XRPortHandleResponse`，按 `xr_rpc_` 前缀的 callbackId 匹配。
+  - baseHook 配置默认值 = 内嵌 4.0.0 action defaultValue；本地改：**50002 施肥次数默认 200**（服务端表里是 "0"，会让农场脚本 `b=0` 直接跳过施肥/任务段）。
+  - `Mtop.__requestStructured` 走 h5api.m.taobao.com：sign=md5(token&t&appKey&data)，appKey 12574478，cookie `_m_h5_tk` 首次为空 → 服务端回 FAIL_SYS_TOKEN_EMPTY+Set-Cookie → 重试一次。
+  - 桩（返回 null/false，脚本都容错）：Debug.getAuthCode（需 Alipay 内部鉴权）、CryptoUtil 全系、BaseTaskRpcCall 除 getUniqueId 外的 14 个方法、HttpSettings（XR 服务器无登录）、VerifyIdentity.verify=true、Bridge.getSecurityBodyWua="" 等。→ 部分游戏任务/小游戏任务做不了，其余不受影响。
+  - 本机没有 Xcode，dylib 只能在 CI 上编译；Windows 可用 `/c/msys64/mingw64/bin/gcc` 编 tests/qjs_host 测 C 运行时（注意脚本路径不能带中文，先 cp 到 ASCII 路径）。
   - 本机 git 推 GitHub 偶发连不上 → 重试即可；curl 带中文 JSON body 要用 python 写 UTF-8 文件再 `--data-binary @file`（GBK console 会坏）。
-  - GitHub token 在 Git Credential Manager（`git credential fill` 取，勿打印）。
+  - GitHub token 在 Git Credential Manager（`printf "protocol=https\nhost=github.com\n\n" | git credential fill` 取，勿打印）。
 - **进度**：
-  - [x] 2026-12-22 v0.1.0 CI 构建通过 + Release 上传；自测脚本 CooperatePlantList.js 已内嵌，注入支付宝进入蚂蚁森林后弹窗显示结果
-  - [ ] 真机验证（等用户）
-  - [ ] 模块加载器（safeImport/GameTask.js 等 4 个模块）
-  - [ ] 补齐 BaseTaskRpcCall / Http / Mtop / HttpSettings 等全局
+  - [x] 2026-12-22 v0.1.0 CI 构建通过 + Release 上传；自测脚本 CooperatePlantList.js 已内嵌
+  - [x] 2026-12-22 v0.2.0 完整云端脚本运行时：XRQjsHost 全 API + 模块加载器 + AntOrchard.js 内嵌 + 设置页 XRConfigPanel + 定时触发；CI 编译通过；Windows 测试宿主验证模块加载 + AntOrchard 全流程（orchardIndex → 协议段 → 施肥等 rpc）
+  - [ ] 真机验证 v0.2.0（等用户）：进森林首页看 NSLog `[XRPort] AntOrchard`；设置 →「XRadiant 云端脚本」看 上次运行
+  - [ ] 其余 43 个脚本未内嵌（加法：gen_xr_blobs.py 多生成一段 + XRScripts.h）
+  - [ ] 补齐 BaseTaskRpcCall 13 方法 / Debug.getAuthCode / CryptoUtil / HttpSettings

@@ -109,3 +109,25 @@ bootstrap 里注入 `safeImport / safeRun`（`new Function("p","return import(p)
 - `xr_all.py` / `xr_all2.py` — 批量拉 44 个脚本
 - `xr_modlist2.py` — v2 列表解密
 - token 在 `login.json`（JWT，约 24h 过期）
+
+
+---
+
+## 八、2026-12-22 v0.2.0：完整云端脚本运行时（XRQjsHost）
+
+**目标**：把「XRadiant 云端脚本运行时」补完（完整版），让 iOS 端能真正跑云端脚本（首个落地：芭芭农场 AntOrchard.js）。
+
+**新增/重写**（见 `CLAUDE.md` 架构节）：
+- `xradiant/XRQjsHost.{h,c}` —— 纯 C 完整运行时宿主（API 全表 + 模块加载器 + 官方 safeImport/safeRun & Mtop prelude）。
+- `xradiant/XRJSEngine.{h,m}` —— ObjC 宿主回调（H5 rpc / h5api mtop / NSURLSession HTTP / NSUserDefaults 配置·KV）。
+- `xradiant/XRModules.h` / `XRScripts.h` / `XRActionDefaults.h` —— 内嵌 4 模块 qbc + AntOrchard.js.qbc + 4.0.0 action 默认值（生成器 `xradiant/tools/gen_xr_blobs.py`）。
+- `xradiant/XRPort.m` —— 去掉自测弹窗，改为：jsBridge 就绪后 2 秒跑 AntOrchard.js（`xr.enableCloudScripts` 默认开），之后每 30 分钟复查。
+- `xradiant/XRConfigPanel.{h,m}` + PortEntry.m 设置面板新入口「XRadiant 云端脚本（芭芭农场）」：总开关 / 立即运行 / 上次运行 / 施肥次数 / 余额宝种树 / 金豆夺宝 / 肥料兑换金豆 / 合种组队 / 自动换种。
+- `tests/qjs_host/win_host.c`（Windows 测试宿主）+ `tests/check_xr_runtime.sh`（`make test` 已挂）。
+
+**验证**：
+- Windows（MinGW gcc 16）编译 XRQjsHost.c 通过；用真 AntOrchard.js.qbc + 4 模块 + mock rpc 跑通：safeImport→动态 import 加载 GameTask.js 等 3 模块、orchardIndex 全流程、ta() 各 rpc、orchardSpreadManure 等，无未处理异常。
+- CI（macos-15-intel）编译通过并产出 dylib（v0.2.0）。
+- **未做真机验证**（等用户）：进森林首页看 NSLog `[XRPort] AntOrchard …`；设置 →「XRadiant 云端脚本」看运行状态。
+
+**已知限制**：Debug.getAuthCode / CryptoUtil / BaseTaskRpcCall（除 getUniqueId）/ HttpSettings 为桩（无 Alipay 内部鉴权 / 无 XR 服务器登录）；只内嵌 AntOrchard.js。
