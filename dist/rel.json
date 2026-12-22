@@ -1,0 +1,1 @@
+{"tag_name": "v0.1.0", "name": "XRadiantPort v0.1.0 — QuickJS 字节码运行自测版", "body": "基于 AntForestTrollFools 的 H5 rpc 桥，加装 QuickJS 字节码运行时（XRadiant 4.0.0 云端脚本同款 bytecode）。注入支付宝后打开蚂蚁森林首页，约 2 秒后自动运行一次 CooperatePlantList.js 自测并弹窗显示结果。", "draft": false, "prerelease": true}
