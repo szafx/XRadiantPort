@@ -7,6 +7,8 @@
 #import "antforest/AntForestManager.h"
 #import "antforest/StepSimulator.h"
 #import "xradiant/XRPort.h"
+#import "xradiant/XRConfigPanel.h"
+#import "xradiant/XRJSEngine.h"
 
 static void (*originalViewDidLoad)(id, SEL);
 static void (*originalViewDidAppear)(id, SEL, BOOL);
@@ -1126,6 +1128,7 @@ static void installEarnEnergyCollector(id controller) {
 @property (nonatomic, strong) UIButton *manorHireButton;
 @property (nonatomic, strong) UILabel *speedModeDetailLabel;
 @property (nonatomic, strong) UIButton *riskCooldownButton;
+@property (nonatomic, strong) UIButton *xrCloudButton;
 @end
 
 @interface AntForestRainGrantPanel : UIViewController <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating>
@@ -2564,8 +2567,11 @@ static void portLayoutTableHeaderTip(UITableView *tableView) {
     
     UIButton *ecoLife = [self settingsButtonWithTitle:@"光盘行动与绿色打卡" detail:@"森林首页后台自动绿色打卡与光盘行动（首次需手动光盘打卡1次缓存照片ID）" icon:@"fork.knife.circle.fill" action:nil];
     UISwitch *ecoLifeSwitch = [[UISwitch alloc] init]; ecoLifeSwitch.on = AntForestManager.sharedInstance.enableAutoEcoLife; ecoLifeSwitch.translatesAutoresizingMaskIntoConstraints = NO; [ecoLifeSwitch addTarget:self action:@selector(toggleAutoEcoLife:) forControlEvents:UIControlEventValueChanged]; [ecoLife addSubview:ecoLifeSwitch];
-    
-    [contentView addSubview:quietTipCard]; [contentView addSubview:speedCard]; [contentView addSubview:riskCooldown]; [contentView addSubview:schedule]; [contentView addSubview:step]; [contentView addSubview:water]; [contentView addSubview:rainGrant]; [contentView addSubview:revive]; [contentView addSubview:earn]; [contentView addSubview:ocean]; [contentView addSubview:oceanTasks]; [contentView addSubview:reward]; [contentView addSubview:aiFish]; [contentView addSubview:dodoTasks]; [contentView addSubview:farmTasks]; [contentView addSubview:goldenBean]; [contentView addSubview:manorTasks]; [contentView addSubview:manorHire]; [contentView addSubview:patrolNew]; [contentView addSubview:ecoLife];
+
+    UIButton *xrCloud = [self settingsButtonWithTitle:@"XRadiant 云端脚本（芭芭农场）" detail:@"QuickJS 云端脚本运行时：AntOrchard.js 完整任务（施肥/收获/果园任务/福利/金豆等）；点击进入详细设置" icon:@"shippingbox.fill" action:@selector(showXRCloudConfig)];
+    self.xrCloudButton = xrCloud;
+
+    [contentView addSubview:quietTipCard]; [contentView addSubview:speedCard]; [contentView addSubview:riskCooldown]; [contentView addSubview:schedule]; [contentView addSubview:step]; [contentView addSubview:water]; [contentView addSubview:rainGrant]; [contentView addSubview:revive]; [contentView addSubview:earn]; [contentView addSubview:ocean]; [contentView addSubview:oceanTasks]; [contentView addSubview:reward]; [contentView addSubview:aiFish]; [contentView addSubview:dodoTasks]; [contentView addSubview:farmTasks]; [contentView addSubview:goldenBean]; [contentView addSubview:manorTasks]; [contentView addSubview:manorHire]; [contentView addSubview:patrolNew]; [contentView addSubview:ecoLife]; [contentView addSubview:xrCloud];
     [NSLayoutConstraint activateConstraints:@[
         [contentView.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor],
         [contentView.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor],
@@ -2592,8 +2598,8 @@ static void portLayoutTableHeaderTip(UITableView *tableView) {
         [manorTasks.topAnchor constraintEqualToAnchor:goldenBean.bottomAnchor constant:12], [manorTasks.leadingAnchor constraintEqualToAnchor:schedule.leadingAnchor], [manorTasks.trailingAnchor constraintEqualToAnchor:schedule.trailingAnchor], [manorTasks.heightAnchor constraintEqualToConstant:70],
         [manorHire.topAnchor constraintEqualToAnchor:manorTasks.bottomAnchor constant:12], [manorHire.leadingAnchor constraintEqualToAnchor:schedule.leadingAnchor], [manorHire.trailingAnchor constraintEqualToAnchor:schedule.trailingAnchor], [manorHire.heightAnchor constraintEqualToConstant:70],
         [patrolNew.topAnchor constraintEqualToAnchor:manorHire.bottomAnchor constant:12], [patrolNew.leadingAnchor constraintEqualToAnchor:schedule.leadingAnchor], [patrolNew.trailingAnchor constraintEqualToAnchor:schedule.trailingAnchor], [patrolNew.heightAnchor constraintEqualToConstant:70],
-        [ecoLife.topAnchor constraintEqualToAnchor:patrolNew.bottomAnchor constant:12], [ecoLife.leadingAnchor constraintEqualToAnchor:schedule.leadingAnchor], [ecoLife.trailingAnchor constraintEqualToAnchor:schedule.trailingAnchor], [ecoLife.heightAnchor constraintEqualToConstant:70],
-        [ecoLife.bottomAnchor constraintEqualToAnchor:contentView.bottomAnchor constant:-24],
+        [ecoLife.topAnchor constraintEqualToAnchor:patrolNew.bottomAnchor constant:12], [ecoLife.leadingAnchor constraintEqualToAnchor:schedule.leadingAnchor], [ecoLife.trailingAnchor constraintEqualToAnchor:schedule.trailingAnchor], [ecoLife.heightAnchor constraintEqualToConstant:70], [xrCloud.topAnchor constraintEqualToAnchor:ecoLife.bottomAnchor constant:12], [xrCloud.leadingAnchor constraintEqualToAnchor:schedule.leadingAnchor], [xrCloud.trailingAnchor constraintEqualToAnchor:schedule.trailingAnchor], [xrCloud.heightAnchor constraintEqualToConstant:70],
+        [xrCloud.bottomAnchor constraintEqualToAnchor:contentView.bottomAnchor constant:-24],
         
         [reviveSwitch.trailingAnchor constraintEqualToAnchor:revive.trailingAnchor constant:-18], [reviveSwitch.centerYAnchor constraintEqualToAnchor:revive.centerYAnchor],
         [earnSwitch.trailingAnchor constraintEqualToAnchor:earn.trailingAnchor constant:-18], [earnSwitch.centerYAnchor constraintEqualToAnchor:earn.centerYAnchor],
@@ -2654,12 +2660,23 @@ static void portLayoutTableHeaderTip(UITableView *tableView) {
                     : @"已开启（自动好友榜）；未指定好友时从庄园好友榜自动雇佣");
         }
     }
+    if (self.xrCloudButton) {
+        UILabel *detailLabel = (UILabel *)[self.xrCloudButton viewWithTag:1002];
+        if (detailLabel) {
+            NSString *sum = XRPortLastRunSummary();
+            BOOL on = [XRJSEngine cloudScriptsEnabled];
+            detailLabel.text = sum.length
+                ? [NSString stringWithFormat:@"%@；%@", on ? @"云端脚本已开启" : @"云端脚本已关闭", sum]
+                : @"QuickJS 云端脚本运行时：AntOrchard.js 完整任务（施肥/收获/果园任务/福利/金豆等）；点击进入详细设置";
+        }
+    }
 }
 - (void)showSchedule { [self.navigationController pushViewController:[[AntForestSchedulePanel alloc] init] animated:YES]; }
 - (void)showStepSimulator { [self.navigationController pushViewController:[[AntForestStepSimulatorPanel alloc] init] animated:YES]; }
 - (void)showWater { [self.navigationController pushViewController:[[AntForestWaterPanel alloc] init] animated:YES]; }
 - (void)showRainGrant { [self.navigationController pushViewController:[[AntForestRainGrantPanel alloc] init] animated:YES]; }
 - (void)showManorHire { [self.navigationController pushViewController:[[AntForestManorHirePanel alloc] init] animated:YES]; }
+- (void)showXRCloudConfig { [self.navigationController pushViewController:[[XRConfigPanel alloc] init] animated:YES]; }
 - (void)updateRewardButtonDetail {
     if (!self.rewardButton) return;
     UILabel *detailLabel = (UILabel *)[self.rewardButton viewWithTag:1002];

@@ -21,6 +21,13 @@ void XRPortHandleResponse(id _Nullable value);
 /// Called from the _doFlushMessageQueue hook (currently informational only).
 void XRPortOnBridgeFlush(id _Nullable bridge, id _Nullable url);
 
+/// Manually run the cloud farm script (AntOrchard.js) right now.
+void XRPortRunNow(void);
+
+/// Last-run summary / log tail for the settings UI.
+NSString * _Nullable XRPortLastRunSummary(void);
+NSString * _Nullable XRPortLastRunLogTail(void);
+
 #ifdef __cplusplus
 }
 #endif

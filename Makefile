@@ -6,7 +6,7 @@ VERSION := v0.1.0
 TARGET := build/XRadiantPort-$(VERSION).dylib
 IOS14_TARGET := build/XRadiantPort-$(VERSION)-iOS14.dylib
 SOURCES := PortEntry.m antforest/AntForestManager.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m \
-	xradiant/XRPort.m xradiant/XRJSEngine.m xradiant/XRH5Bridge.m
+	xradiant/XRPort.m xradiant/XRJSEngine.m xradiant/XRH5Bridge.m xradiant/XRConfigPanel.m xradiant/XRQjsHost.c
 QJS_DIR := third_party/quickjs
 QJS_SOURCES := $(QJS_DIR)/quickjs.c $(QJS_DIR)/libregexp.c $(QJS_DIR)/libunicode.c $(QJS_DIR)/cutils.c $(QJS_DIR)/libbf.c
 INC := -Iantforest -Iantforest/Headers/PSDJsBridge -Iantforest/Headers/PSDJsBridge/Protocol -Iantforest/DebugTool -Ixradiant -I$(QJS_DIR)
@@ -26,6 +26,7 @@ test:
 	sh tests/check_manor_automation_paths.sh
 	sh tests/check_farm_task_paths.sh
 	sh tests/check_auto_revive_paths.sh
+	sh tests/check_xr_runtime.sh
 
 build/qjs-arm64-ios15.a: $(QJS_SOURCES)
 	@mkdir -p build/qjs-arm64-ios15
