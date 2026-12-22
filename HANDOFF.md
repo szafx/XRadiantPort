@@ -152,3 +152,11 @@ bootstrap 里注入 `safeImport / safeRun`（`new Function("p","return import(p)
 - 设置页加「重新登录（cap 验证）」按钮。
 - 实测：无头浏览器同款流程通过（含删掉 DecompressionStream 走 pako 也过）；loginNew 200；旧 token 随即 401。
 - 产物：Release v0.3.1（dylib 在 dist/ 与 Release）。**未真机验证**。
+
+
+## 十一、2026-12-22 v0.3.2：refreshToken 主动保活（proactive refresh）
+
+- 用户选「让 refresh 链别闲着」：`XRCloudClient proactiveRefreshIfDueWithCompletion:`，`XRPort` 在 App 回前台（`UIApplicationDidBecomeActiveNotification`）和安装时触发；距上次轮换 >12h（`xr.cloud.proactiveHours` 可调）就调 `/app/user/refresh` 轮换并存盘；失败静默。
+- 顺带实测：refresh 返回的新 token 能过 check（200）；旧 token 刷新后仍有效；loginNew 才吊销旧 token。
+- cap 403 强校验探测结论见 CLAUDE.md「cap 验证 403 实测」。
+- Release v0.3.2（dylib 在 dist/ + Release）；**未真机验证**。
