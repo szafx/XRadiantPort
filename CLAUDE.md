@@ -3,7 +3,7 @@
 - **目标**：在 AntForestTrollFools（H5 rpc 桥）基础上，给 iOS 支付宝加上 XRadiant 云端 JS 脚本（QuickJS 字节码）运行时。
 - **上游**：fork of walt-chenp/AntForestTrollFools（MIT）。本仓库 main = 上游 v3.3.2 + `xradiant/` 模块。
 - **数据源/协议**：脚本来自 XRadiant 4.0.0 云端（协议还原见 `研发/加密与逆向/XRadiant脚本库_4.0.0/README.md`）；本仓库不连服务器，脚本内嵌/由调用方喂入。
-- **交付物**：GitHub Release `v0.3.2`（https://github.com/szafx/XRadiantPort/releases）里两个 dylib（iOS15+/iOS14，arm64+arm64e）。
+- **交付物**：GitHub Release `v0.3.3`（https://github.com/szafx/XRadiantPort/releases）里两个 dylib（iOS15+/iOS14，arm64+arm64e）。
 - **构建管线**：push main → GitHub Actions `.github/workflows/build.yml`（runner **macos-15-intel**；macos-14 已退役、macos-13 已退役、macos-15 是 arm64）→ `make all` → artifact `XRadiantPort-dylib` + Release 手动上传。
 - **架构（v0.2.0 完整运行时）**：
   - `xradiant/XRQjsHost.{h,c}` —— 纯 C 的 XRadiant JS 运行时宿主（与 Windows 测试宿主共用）。完整 API 面：requestString 家族（strict/lenient 语义）、TaskRecord（持久化）、Extensions、Statistics、RuntimeInfo、TeamOperationCache、BaseHook/baseHook（Action 配置）、Http、HttpSettings、Mtop（__requestStructured）、BaseTaskRpcCall、SystemTimer（到点任务落 kv）、DateUtil、UrlUtils、RandomUtil、Base64、md5Encode、uuid、sleep、getServerTime、Log、NotificationUtil 等；内置 JS 模块加载器（`JS_SetModuleLoaderFunc`，动态 import）+ 官方 safeImport/safeRun 与 Mtop 两个 JS prelude。
@@ -68,3 +68,10 @@
 - 服务端对 `instr` 是强校验：缺 instr → 403 missing_instrumentation_response；`instr_timeout:true` → 429；`instr_blocked:true` → 403 instr_failed；`instr_error` → 403；伪造 instr（正确 nonce + 假 state/d）→ 403 **failed_challenge**；loginNew 缺/假 capToken → `511 验证码错误`；challenge 一次性（第二次 "Challenge already redeemed"）。
 - ⇒ 想拿 capToken 只能让真浏览器跑官方 widget（= v0.3.1 的隐藏 WKWebView 方案）。纯算力解 PoW 只差这层 instr。
 - `loginNew` 不要 emailCode；refresh 不吊销旧 token（发新对）；同一 refreshToken 只能刷一次（用过即废，所以别在别处复用）。
+
+
+### v0.3.3 修复：云端握手 SIG_INVALID（2026-12-22）
+- 真机报 `keyExchange 失败：SIG_INVALID`。根因：`xr_hkdf_sha256_32` 的 `info||0x01` 用固定 512 字节栈缓冲，**info 超 511 字节被截断** —— X-Wing binding = label(22)+kemPk(1216)+kemCt(1120)=2358 字节 → sign/enc/script 三把钥匙全错。
+- 修复：info 超长改堆缓冲。RFC 向量 info 只有 10 字节，所以当初单测没抓到；**教训：HKDF/TLS 这类 info 要拿真实长度测**。
+- 实测（真服务器）：C 派生 keyExchange 200 (v4) → C 派生 signKey 发签名请求 200 → C 派生 enc/script key 解 AntOrchard 48878B sha256 一致。
+- 顺带情报：xrn/xrnt 镜像偶发空回包/IncompleteRead，xr.akk.dpdns.org 正常。

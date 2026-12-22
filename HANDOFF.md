@@ -160,3 +160,11 @@ bootstrap 里注入 `safeImport / safeRun`（`new Function("p","return import(p)
 - 顺带实测：refresh 返回的新 token 能过 check（200）；旧 token 刷新后仍有效；loginNew 才吊销旧 token。
 - cap 403 强校验探测结论见 CLAUDE.md「cap 验证 403 实测」。
 - Release v0.3.2（dylib 在 dist/ + Release）；**未真机验证**。
+
+
+## 十二、2026-12-22 v0.3.3：修 SIG_INVALID（HKDF info 截断）
+
+- 真机 v0.3.1/0.3.2 报 `keyExchange 失败: SIG_INVALID`。
+- 根因 `xr_hkdf_sha256_32`：512B 栈缓冲把 2358B 的 X-Wing binding 截成 511B → 三把钥匙全错。
+- 已修（短 info 走栈、长 info 走堆），C 端对真服务器完整握手验证通过：keyExchange 200 → 签名 payload 200 → 双层解密 AntOrchard 48878B 一致。
+- Release v0.3.3；装 v0.3.3 后再点「从云端更新脚本」应成功。
