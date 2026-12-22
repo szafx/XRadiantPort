@@ -4,6 +4,7 @@
 
 #include "xr_sha256.h"
 #include <string.h>
+#include <stdlib.h>
 
 static const uint32_t xr_sha256_k[64] = {
     0x428a2f98u,0x71374491u,0xb5c0fbcfu,0xe9b5dba5u,0x3956c25bu,0x59f111f1u,0x923f82a4u,0xab1c5ed5u,
@@ -125,11 +126,18 @@ void xr_hkdf_sha256_32(const uint8_t *ikm, size_t ikmlen,
     memset(zeros, 0, sizeof(zeros));
     if (!salt || saltlen == 0) { salt = zeros; saltlen = 32; }
     xr_hmac_sha256(salt, saltlen, ikm, ikmlen, prk);
-    /* T(1) = HMAC(prk, info || 0x01) */
-    uint8_t buf[512];
-    size_t n = infolen;
-    if (n > sizeof(buf) - 1) n = sizeof(buf) - 1;
-    if (n && info) memcpy(buf, info, n);
-    buf[n] = 0x01;
-    xr_hmac_sha256(prk, 32, buf, n + 1, out);
+    /* T(1) = HMAC(prk, info || 0x01); info can be large (X-Wing binding is 2336 bytes) */
+    uint8_t stackbuf[1024];
+    uint8_t *buf = stackbuf;
+    size_t bufsize = sizeof(stackbuf);
+    if (infolen + 1 > bufsize) {
+        buf = (uint8_t *)malloc(infolen + 1);
+        if (!buf) return;
+        bufsize = infolen + 1;
+    }
+    (void)bufsize;
+    if (infolen && info) memcpy(buf, info, infolen);
+    buf[infolen] = 0x01;
+    xr_hmac_sha256(prk, 32, buf, infolen + 1, out);
+    if (buf != stackbuf) free(buf);
 }
