@@ -16,6 +16,7 @@
 #import "XRCloudClient.h"
 #import "XRCloudBootstrap.h"
 #import "XRCloudCrypto.h"
+#import "XRCloudLogin.h"
 #import "crypto/xr_sha256.h"
 #import "crypto/xr_aesgcm.h"
 #import "crypto/xr_xchacha.h"
@@ -181,6 +182,50 @@ static void XRAppendU16Str(NSMutableData *md, id value) {
     }
     if (errOut) *errOut = [NSString stringWithFormat:@"刷新令牌失败: %@", resp[@"msg"] ?: @"未知错误"];
     return NO;
+}
+
+/* ---------------- full login (cap captcha via WKWebView) ---------------- */
+
+- (BOOL)loginNewWithCapToken:(NSString *)capToken errText:(NSString *_Nullable *_Nullable)errOut {
+    NSDictionary *body = @{
+        @"username": @XR_CLOUD_BOOT_USER_NAME,
+        @"password": @XR_CLOUD_BOOT_PASSWORD_ENC,
+        @"capToken": capToken ?: @"",
+        @"clientType": @"android",
+        @"deviceId": @XR_CLOUD_BOOT_DEVICE_ID,
+    };
+    NSData *bd = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+    NSDictionary *resp = [self httpJSON:@"POST" path:@"/app/user/loginNew" body:bd token:nil status:NULL];
+    if ([resp[@"code"] integerValue] == 200 && [resp[@"data"] isKindOfClass:NSDictionary.class]) {
+        NSString *t = resp[@"data"][@"token"];
+        NSString *rt = resp[@"data"][@"refreshToken"];
+        if (t.length) {
+            [self saveToken:t refresh:rt];
+            _sid = nil; _signKey = nil; _encKey = nil; _scriptKey = nil;
+            return YES;
+        }
+    }
+    if (errOut) *errOut = [NSString stringWithFormat:@"登录失败: %@", resp[@"msg"] ?: @"未知响应"];
+    return NO;
+}
+
+- (void)reloginWithCompletion:(nullable XRCloudSyncCompletion)completion {
+    NSString *ep = [[self base] stringByAppendingString:@"/cap/"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [XRCloudLogin requestCapTokenForEndpoint:ep completion:^(NSString * _Nullable capToken, NSString * _Nullable err) {
+            if (!capToken.length) {
+                if (completion) completion(NO, err ?: @"cap 验证失败");
+                return;
+            }
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                NSString *lerr = nil;
+                BOOL ok = [self loginNewWithCapToken:capToken errText:&lerr];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (completion) completion(ok, ok ? @"已重新登录（token 已更新）" : (lerr ?: @"登录失败"));
+                });
+            });
+        }];
+    });
 }
 
 /* ---------------- session handshake (X-Wing) ---------------- */
@@ -545,8 +590,23 @@ static void XRAppendU16Str(NSMutableData *md, id value) {
                progress:(void (^ _Nullable)(NSInteger done, NSInteger total, NSString *name))progress {
     NSString *err = nil;
     if (![self ensureSession:&err]) {
-        if (errOut) *errOut = err;
-        return NO;
+        /* token/refresh chain dead — try a full cap-captcha login once, then retry the handshake */
+        __block BOOL lgOK = NO;
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        [self reloginWithCompletion:^(BOOL ok, NSString * _Nullable msg) {
+            (void)msg;
+            lgOK = ok;
+            dispatch_semaphore_signal(sem);
+        }];
+        dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(120.0 * NSEC_PER_SEC)));
+        if (!lgOK) {
+            if (errOut) *errOut = err;
+            return NO;
+        }
+        if (![self ensureSession:&err]) {
+            if (errOut) *errOut = err;
+            return NO;
+        }
     }
     NSDictionary *tl = [self httpJSON:@"GET" path:@"/app/task/list" body:nil token:self.token status:NULL];
     NSArray *tasks = nil;

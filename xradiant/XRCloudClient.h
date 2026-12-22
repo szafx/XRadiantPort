@@ -20,6 +20,10 @@ typedef void (^XRCloudSyncCompletion)(BOOL ok, NSString * _Nullable message);
 /// Clears stored (refreshed) credentials, falling back to the embedded bootstrap pair.
 - (void)resetCredentials;
 
+/// Full re-login fallback: solves the Cap captcha in a hidden WKWebView, calls loginNew
+/// with the embedded account, then stores the fresh token + refreshToken. Completion on main queue.
+- (void)reloginWithCompletion:(nullable XRCloudSyncCompletion)completion;
+
 /// Pulls /app/task/list and downloads+decrypts every script/module payload into the local
 /// cache (NSDocumentDirectory/xradiant-scripts). Completion is delivered on the main queue.
 - (void)syncScriptsWithCompletion:(nullable XRCloudSyncCompletion)completion;

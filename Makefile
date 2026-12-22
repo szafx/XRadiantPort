@@ -2,12 +2,12 @@ SDK := $(shell xcrun --sdk iphoneos --show-sdk-path)
 CLANG := $(shell xcrun --sdk iphoneos --find clang)
 LIPO := $(shell xcrun --sdk iphoneos --find lipo)
 AR := ar
-VERSION := v0.3.0
+VERSION := v0.3.1
 TARGET := build/XRadiantPort-$(VERSION).dylib
 IOS14_TARGET := build/XRadiantPort-$(VERSION)-iOS14.dylib
 SOURCES := PortEntry.m antforest/AntForestManager.m antforest/StepSimulator.m antforest/DebugTool/Tool.m antforest/DebugTool/UIView+Toast.m \
 	xradiant/XRPort.m xradiant/XRJSEngine.m xradiant/XRH5Bridge.m xradiant/XRConfigPanel.m xradiant/XRQjsHost.c \
-	xradiant/XRCloudClient.m xradiant/XRCloudCrypto.c \
+	xradiant/XRCloudClient.m xradiant/XRCloudLogin.m xradiant/XRCloudCrypto.c \
 	xradiant/crypto/xr_sha256.c xradiant/crypto/xr_aesgcm.c xradiant/crypto/xr_xchacha.c xradiant/crypto/xr_random.c \
 	xradiant/crypto/fips202.c xradiant/crypto/curve25519-donna.c \
 	xradiant/crypto/mlkem768/cbd.c xradiant/crypto/mlkem768/indcpa.c xradiant/crypto/mlkem768/kem.c \

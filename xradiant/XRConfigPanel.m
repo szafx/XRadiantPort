@@ -14,6 +14,7 @@
     UILabel *_lastRunLabel;
     UITextView *_logView;
     UIButton *_syncButton;
+    UIButton *_reloginButton;
     UILabel *_cloudLabel;
 }
 
@@ -132,7 +133,15 @@
     UIView *syncRow = [self makeRowWithTitle:@"更新云端脚本"
                                       detail:@"通过 XR 云端协议（X-Wing 握手）拉取最新脚本并解密缓存；之后运行自动用新版本"
                                      control:_syncButton];
-    [_stack addArrangedSubview:[self makeCardWithRows:@[syncRow]]];
+    _reloginButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_reloginButton setTitle:@"重新登录" forState:UIControlStateNormal];
+    _reloginButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [_reloginButton addTarget:self action:@selector(reloginFromCloud) forControlEvents:UIControlEventTouchUpInside];
+    [_reloginButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIView *reloginRow = [self makeRowWithTitle:@"重新登录（cap 验证）"
+                                        detail:@"refreshToken 失效时用：隐藏 WebView 解 cap 验证码后 loginNew 拿新 token"
+                                       control:_reloginButton];
+    [_stack addArrangedSubview:[self makeCardWithRows:@[syncRow, reloginRow]]];
 
     _cloudLabel = [[UILabel alloc] init];
     _cloudLabel.font = [UIFont systemFontOfSize:13];
@@ -158,6 +167,20 @@
         ss->_syncButton.enabled = YES;
         [ss->_syncButton setTitle:@"从云端更新脚本" forState:UIControlStateNormal];
         ss->_cloudLabel.text = [NSString stringWithFormat:@"%@（%@）", msg ?: @"", ok ? @"成功" : @"未全部成功"];
+    }];
+}
+
+- (void)reloginFromCloud {
+    _reloginButton.enabled = NO;
+    [_reloginButton setTitle:@"验证中…" forState:UIControlStateNormal];
+    _cloudLabel.text = @"正在打开 cap 验证（隐藏 WebView）…";
+    __weak typeof(self) weakSelf = self;
+    [[XRCloudClient sharedClient] reloginWithCompletion:^(BOOL ok, NSString * _Nullable msg) {
+        XRConfigPanel *ss = weakSelf;
+        if (!ss) return;
+        ss->_reloginButton.enabled = YES;
+        [ss->_reloginButton setTitle:@"重新登录" forState:UIControlStateNormal];
+        ss->_cloudLabel.text = [NSString stringWithFormat:@"%@；%@", msg ?: @"", [ss cloudStatusText]];
     }];
 }
 
